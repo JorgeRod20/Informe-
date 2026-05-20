@@ -1,0 +1,652 @@
+import React, { useState } from 'react';
+import {
+  PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, ResponsiveContainer,
+  Tooltip, CartesianGrid, ReferenceLine
+} from 'recharts';
+
+// ============== DATA (RABANAL SPA · 2025) ==============
+const D = {
+  empresa: 'RABANAL SPA',
+  rut: '76.108.613-8',
+  periodo: 'Ejercicio enero–diciembre 2025',
+  regimen: 'ProPyme General · 14 D N°3',
+
+  activo: {
+    circulante: [
+      { n: 'Disponible (Caja / Banco)', v: 604918484, t: '1101-01' },
+      { n: 'Depósitos a plazo', v: 51789618, t: '1102-01' },
+      { n: 'Deudores por venta (Clientes)', v: 229196251, t: '1104-02' },
+      { n: 'Impuestos por recuperar', v: 41584892, t: 'PPM + IVA CF' },
+      { n: 'Cuenta particular socio', v: 46300000, t: '1111-01 · vigilar', flag: true },
+      { n: 'Otros (intereses por amortizar)', v: 10011735, t: '1108-08' },
+    ],
+    fijo: [
+      { n: 'Terrenos', v: 229651713 },
+      { n: 'Construcciones', v: 37605936 },
+      { n: 'Maquinarias', v: 105972662 },
+      { n: 'Camiones', v: 87911264 },
+      { n: 'Vehículos', v: 59534213 },
+      { n: 'Mobiliario y equipos', v: 108364 },
+      { n: '(–) Depreciación acumulada', v: -88406447, flag: true },
+    ],
+    otros: [{ n: 'Boletas de garantía', v: 77584685, t: '1903-01' }],
+  },
+  pasivo: {
+    circulante: [
+      { n: 'Remuneraciones por pagar', v: 17316416 },
+      { n: 'Honorarios por pagar', v: 384750 },
+      { n: 'Créditos bancarios', v: 55445418 },
+      { n: 'IVA débito fiscal', v: 42553797 },
+      { n: 'Impuestos por pagar', v: 5599184 },
+      { n: 'Retenciones e impto. único', v: 107423 },
+      { n: 'AFP y aportes previsionales', v: 4993488 },
+    ],
+    patrimonio: [
+      { n: 'Capital', v: 10000000 },
+      { n: 'Revalorización capital propio', v: 3808822 },
+      { n: 'Utilidades acumuladas', v: 935960822 },
+      { n: 'Resultado del ejercicio', v: 417593250 },
+    ],
+  },
+  resultado: [
+    { n: 'Ingresos de explotación (Ventas)', v: 1229018905, kind: 'ingreso', big: true },
+    { n: 'Costo de explotación', v: -505620771, kind: 'gasto' },
+    { n: 'MARGEN BRUTO', v: 723398134, kind: 'subtotal' },
+    { n: 'Gastos de administración y ventas', v: -285744616, kind: 'gasto' },
+    { n: 'RESULTADO OPERACIONAL', v: 437653518, kind: 'subtotal' },
+    { n: 'Ingresos financieros y otros', v: 961234, kind: 'ingreso' },
+    { n: 'Gastos financieros', v: -6851567, kind: 'gasto' },
+    { n: 'Resultado antes de impuesto', v: 431763185, kind: 'subtotal' },
+    { n: 'Impuesto a la renta', v: -14169935, kind: 'gasto' },
+    { n: 'UTILIDAD DEL EJERCICIO', v: 417593250, kind: 'final' },
+  ],
+};
+
+const sum = (arr) => arr.reduce((a, b) => a + b.v, 0);
+const TAC = sum(D.activo.circulante);
+const TAF = sum(D.activo.fijo);
+const TOA = sum(D.activo.otros);
+const TA  = TAC + TAF + TOA;
+const TPC = sum(D.pasivo.circulante);
+const TPA = sum(D.pasivo.patrimonio);
+
+const VENTAS = 1229018905;
+const UTIL = 417593250;
+const PASIVO_TERCEROS = TPC;
+
+// ============== STYLE TOKENS ==============
+const C = {
+  paper: '#FBF8F1',
+  paperAlt: '#F4EFE4',
+  ink: '#1A1F2C',
+  ink2: '#4A4F5C',
+  ink3: '#8B8F9A',
+  teal: '#0D4F5E',
+  tealDk: '#083640',
+  divider: '#D9D2C2',
+  green: '#2F6B3F',
+  amber: '#B08A2F',
+  ox: '#8B3A2E',
+  cream: '#EFE7D2',
+};
+const SERIF = '"Fraunces", "Cormorant Garamond", Georgia, serif';
+const SANS  = '"IBM Plex Sans", system-ui, sans-serif';
+const MONO  = '"IBM Plex Mono", "Menlo", monospace';
+
+const fmt = (n) => {
+  if (n === null || n === undefined) return '—';
+  const a = Math.abs(n);
+  const s = a.toLocaleString('es-CL', { maximumFractionDigits: 0 });
+  return n < 0 ? `(${s})` : s;
+};
+const fmtM = (n) => {
+  const a = Math.abs(n) / 1_000_000;
+  if (a >= 1000) return (n < 0 ? '–' : '') + (a / 1000).toFixed(2) + ' MM';
+  if (a >= 1) return (n < 0 ? '–' : '') + a.toFixed(1) + ' M';
+  return fmt(n);
+};
+const pct = (n, d = 1) => (n * 100).toFixed(d).replace('.', ',') + '%';
+
+// ============== SHARED ==============
+const FontImport = () => (
+  <style>{`
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
+    .num { font-family: ${MONO}; font-variant-numeric: tabular-nums; }
+    .serif { font-family: ${SERIF}; font-feature-settings: "ss01"; }
+    .nav-btn { transition: all 180ms ease; }
+    .nav-btn:hover { color: ${C.ink}; }
+    .card { transition: transform 200ms ease, box-shadow 200ms ease; }
+    .card:hover { transform: translateY(-2px); }
+    .fade-in { animation: fadeIn 320ms ease both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: translateY(0);} }
+  `}</style>
+);
+
+const Badge = ({ children, tone = 'neutral' }) => {
+  const tones = {
+    excelente: { bg: '#E4EEDE', fg: C.green, label: 'Excelente' },
+    sano: { bg: '#E4EEDE', fg: C.green, label: 'Sano' },
+    oportunidad: { bg: '#F6E9CC', fg: C.amber, label: 'Oportunidad' },
+    atencion: { bg: '#F6E9CC', fg: C.amber, label: 'Atención' },
+    riesgo: { bg: '#F1D9D2', fg: C.ox, label: 'Vigilar' },
+    neutral: { bg: C.cream, fg: C.ink2, label: '' },
+  };
+  const t = tones[tone];
+  return (
+    <span style={{
+      background: t.bg, color: t.fg, fontFamily: SANS,
+      fontSize: 11, fontWeight: 600, padding: '3px 9px',
+      borderRadius: 2, letterSpacing: '.04em', textTransform: 'uppercase',
+    }}>
+      {children}
+    </span>
+  );
+};
+
+// ============== HEADER ==============
+const Header = ({ view, setView }) => {
+  const tabs = [
+    { id: 'resumen',  label: 'Resumen' },
+    { id: 'balance',  label: 'Estado de Situación' },
+    { id: 'results',  label: 'Estado de Resultados' },
+    { id: 'ratios',   label: 'Ratios' },
+    { id: 'analisis', label: 'Análisis' },
+  ];
+  return (
+    <header style={{
+      borderBottom: `1px solid ${C.divider}`, background: C.paper,
+      position: 'sticky', top: 0, zIndex: 10,
+    }}>
+      <div style={{ maxWidth: 1240, margin: '0 auto', padding: '22px 32px 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 20 }}>
+          <div>
+            <div style={{ fontFamily: SANS, fontSize: 11, letterSpacing: '.22em', color: C.ink3, textTransform: 'uppercase', marginBottom: 4 }}>
+              Asesoría Financiera Contable
+            </div>
+            <h1 className="serif" style={{ fontSize: 38, fontWeight: 500, lineHeight: 1, color: C.ink, letterSpacing: '-.01em', margin: 0 }}>
+              {D.empresa}
+            </h1>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.ink2, marginTop: 6 }}>
+              {D.periodo} <span style={{ color: C.divider, margin: '0 8px' }}>·</span>
+              RUT {D.rut} <span style={{ color: C.divider, margin: '0 8px' }}>·</span>
+              <span style={{ color: C.teal, fontWeight: 600 }}>{D.regimen}</span>
+            </div>
+          </div>
+          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.ink3, textAlign: 'right', lineHeight: 1.5 }}>
+            <div>Vista al {new Date().toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+            <div>Diagnóstico preliminar</div>
+          </div>
+        </div>
+        <nav style={{ display: 'flex', gap: 28, marginTop: 22, borderBottom: `0px solid ${C.divider}` }}>
+          {tabs.map((t) => {
+            const active = view === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setView(t.id)}
+                className="nav-btn"
+                style={{
+                  background: 'none', border: 'none', padding: '12px 0',
+                  fontFamily: SANS, fontSize: 13, fontWeight: active ? 600 : 400,
+                  color: active ? C.ink : C.ink3, cursor: 'pointer',
+                  borderBottom: active ? `2px solid ${C.teal}` : '2px solid transparent',
+                  letterSpacing: '.02em',
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+    </header>
+  );
+};
+
+// ============== RESUMEN ==============
+const StatCard = ({ label, value, sub, tone }) => (
+  <div className="card" style={{
+    background: C.paper, border: `1px solid ${C.divider}`,
+    padding: '20px 22px', borderRadius: 3,
+  }}>
+    <div style={{ fontFamily: SANS, fontSize: 10.5, letterSpacing: '.16em', color: C.ink3, textTransform: 'uppercase', marginBottom: 10 }}>
+      {label}
+    </div>
+    <div className="serif num" style={{ fontSize: 32, fontWeight: 500, color: C.ink, letterSpacing: '-.01em', lineHeight: 1 }}>
+      {value}
+    </div>
+    {sub && (
+      <div style={{ fontFamily: SANS, fontSize: 11.5, color: tone === 'amber' ? C.amber : C.ink2, marginTop: 8 }}>
+        {sub}
+      </div>
+    )}
+  </div>
+);
+
+const DiagRow = ({ k, st, desc, tone }) => (
+  <div style={{
+    display: 'grid', gridTemplateColumns: '170px 130px 1fr',
+    padding: '14px 0', borderBottom: `1px solid ${C.divider}`, alignItems: 'center', gap: 16,
+  }}>
+    <div className="serif" style={{ fontSize: 17, color: C.ink, fontWeight: 500 }}>{k}</div>
+    <div><Badge tone={tone}>{st}</Badge></div>
+    <div style={{ fontFamily: SANS, fontSize: 13, color: C.ink2, lineHeight: 1.5 }}>{desc}</div>
+  </div>
+);
+
+const ResumenView = () => {
+  const assetData = [
+    { name: 'Caja y depósitos', value: 656708102, c: C.teal },
+    { name: 'Clientes', value: 229196251, c: '#4F8995' },
+    { name: 'Activo fijo (neto)', value: TAF, c: C.tealDk },
+    { name: 'Otros activos', value: TOA + 41584892 + 46300000 + 10011735, c: C.cream },
+  ];
+  return (
+    <div className="fade-in" style={{ maxWidth: 1240, margin: '0 auto', padding: '36px 32px 60px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 36 }}>
+        <StatCard label="Utilidad del ejercicio" value={fmtM(UTIL)} sub="margen neto 34,0%" />
+        <StatCard label="ROE" value="30,5%" sub="retorno sobre patrimonio" />
+        <StatCard label="Razón corriente" value="7,8x" sub="muy holgada" />
+        <StatCard label="Endeudamiento" value="9,2%" sub="pasivo / patrimonio" />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 36 }}>
+        <section>
+          <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 18px' }}>
+            Lo que dicen tus números
+          </h2>
+          <div style={{ borderTop: `1px solid ${C.divider}` }}>
+            <DiagRow k="Rentabilidad"      st="Excelente"   tone="excelente"  desc="Gana $34 por cada $100 vendidos. ROE del 30%." />
+            <DiagRow k="Liquidez"          st="Muy holgada" tone="excelente"  desc="Cubre 7,8 veces sus deudas de corto plazo. Sin riesgo de caja." />
+            <DiagRow k="Endeudamiento"     st="Muy bajo"    tone="excelente"  desc="La deuda con terceros es solo 9% del patrimonio." />
+            <DiagRow k="Caja ociosa"       st="Oportunidad" tone="oportunidad" desc="$656M en disponible rinden casi nada. Hay exceso para invertir o distribuir." />
+            <DiagRow k="Cuenta del socio"  st="Vigilar"     tone="riesgo"     desc="$46,3M de retiros como activo. Ordenar y planificar tributariamente." />
+            <DiagRow k="Información"       st="Insuficiente" tone="oportunidad" desc="Solo balance anual para empresa de $1.229M. Falta gestión mensual." />
+          </div>
+          <div style={{
+            marginTop: 24, padding: '16px 18px', borderLeft: `3px solid ${C.amber}`,
+            background: '#FBF6E7', fontFamily: SANS, fontSize: 13, color: C.ink2, lineHeight: 1.55,
+          }}>
+            <strong style={{ color: C.ink }}>Conclusión.</strong> Empresa rentable, líquida y sin riesgo de solvencia.
+            El foco no es sobrevivir, es <em>decidir mejor</em>: qué hacer con la caja ociosa, ordenar la cuenta del socio
+            y tener información mensual para gestionar.
+          </div>
+        </section>
+
+        <section>
+          <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 18px' }}>
+            Composición del activo
+          </h2>
+          <div style={{ border: `1px solid ${C.divider}`, padding: 18, borderRadius: 3, background: C.paper }}>
+            <div style={{ height: 220 }}>
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie data={assetData} dataKey="value" innerRadius={55} outerRadius={92} stroke={C.paper} strokeWidth={2} paddingAngle={1}>
+                    {assetData.map((e, i) => <Cell key={i} fill={e.c} />)}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div style={{ marginTop: 8 }}>
+              {assetData.map((e) => (
+                <div key={e.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 0', borderBottom: `1px solid ${C.divider}` }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <span style={{ width: 9, height: 9, background: e.c, display: 'inline-block', borderRadius: 1 }} />
+                    <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.ink }}>{e.name}</span>
+                  </div>
+                  <span className="num" style={{ fontSize: 12, color: C.ink2 }}>
+                    {pct(e.value / (TA - (-88406447) + 88406447 ), 0)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 14, fontFamily: SANS, fontSize: 11.5, color: C.ink3, fontStyle: 'italic', lineHeight: 1.5 }}>
+              Casi la mitad del activo es caja y depósitos. Activo fijo bruto $521M; depreciación acumulada $88M.
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+// ============== BALANCE ==============
+const BalanceLine = ({ n, v, t, flag, bold }) => (
+  <div style={{
+    display: 'grid', gridTemplateColumns: '1fr auto', padding: '7px 0',
+    borderBottom: `1px solid ${C.divider}`, fontFamily: SANS, fontSize: 13,
+    color: flag ? C.amber : C.ink,
+  }}>
+    <div>
+      <span style={{ fontWeight: bold ? 600 : 400 }}>{n}</span>
+      {t && <span style={{ marginLeft: 8, fontSize: 10.5, color: C.ink3, fontFamily: MONO }}>{t}</span>}
+    </div>
+    <div className="num" style={{ fontWeight: bold ? 600 : 400 }}>{fmt(v)}</div>
+  </div>
+);
+const BlockHead = ({ label, total }) => (
+  <div style={{
+    background: C.teal, color: 'white', padding: '8px 14px', marginTop: 18,
+    display: 'flex', justifyContent: 'space-between', fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase',
+  }}>
+    <span>{label}</span>
+    {total !== undefined && <span className="num">{fmt(total)}</span>}
+  </div>
+);
+
+const BalanceView = () => (
+  <div className="fade-in" style={{ maxWidth: 1240, margin: '0 auto', padding: '36px 32px 60px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32 }}>
+      <section>
+        <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 6px' }}>Activo</h2>
+        <div style={{ fontFamily: SANS, fontSize: 11.5, color: C.ink3, marginBottom: 4 }}>al 31·12·2025</div>
+        <BlockHead label="Activo Circulante" total={TAC} />
+        {D.activo.circulante.map((x, i) => <BalanceLine key={i} {...x} />)}
+        <BlockHead label="Activo Fijo (neto)" total={TAF} />
+        {D.activo.fijo.map((x, i) => <BalanceLine key={i} {...x} />)}
+        <BlockHead label="Otros Activos" total={TOA} />
+        {D.activo.otros.map((x, i) => <BalanceLine key={i} {...x} />)}
+        <div style={{
+          marginTop: 22, padding: '12px 14px', background: C.tealDk, color: 'white',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        }}>
+          <span className="serif" style={{ fontSize: 18, fontWeight: 500 }}>Total Activo</span>
+          <span className="num" style={{ fontSize: 18, fontWeight: 600 }}>{fmt(TA)}</span>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 6px' }}>Pasivo y Patrimonio</h2>
+        <div style={{ fontFamily: SANS, fontSize: 11.5, color: C.ink3, marginBottom: 4 }}>al 31·12·2025</div>
+        <BlockHead label="Pasivo Circulante" total={TPC} />
+        {D.pasivo.circulante.map((x, i) => <BalanceLine key={i} {...x} />)}
+        <BlockHead label="Patrimonio" total={TPA} />
+        {D.pasivo.patrimonio.map((x, i) => <BalanceLine key={i} {...x} />)}
+        <div style={{
+          marginTop: 22, padding: '12px 14px', background: C.tealDk, color: 'white',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        }}>
+          <span className="serif" style={{ fontSize: 18, fontWeight: 500 }}>Total Pasivo + Patrimonio</span>
+          <span className="num" style={{ fontSize: 18, fontWeight: 600 }}>{fmt(TPC + TPA)}</span>
+        </div>
+        <div style={{
+          marginTop: 14, padding: '14px 16px', background: '#FBF6E7', borderLeft: `3px solid ${C.amber}`,
+          fontFamily: SANS, fontSize: 12.5, color: C.ink2, lineHeight: 1.55,
+        }}>
+          <strong style={{ color: C.ink }}>Capital de trabajo:</strong> {fmt(TAC - TPC)}
+          <span style={{ color: C.divider, margin: '0 8px' }}>·</span>
+          <strong style={{ color: C.ink }}>Patrimonio / Activo:</strong> {pct(TPA / TA, 1)}.
+          Estructura financiera muy holgada y conservadora.
+        </div>
+      </section>
+    </div>
+  </div>
+);
+
+// ============== ESTADO DE RESULTADOS ==============
+const ResultsView = () => {
+  const maxAbs = Math.max(...D.resultado.map((r) => Math.abs(r.v)));
+  return (
+    <div className="fade-in" style={{ maxWidth: 1240, margin: '0 auto', padding: '36px 32px 60px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 36 }}>
+        <section>
+          <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 20px' }}>
+            Estado de Resultados
+          </h2>
+          <div>
+            {D.resultado.map((r, i) => {
+              const w = (Math.abs(r.v) / maxAbs) * 100;
+              const isSub = r.kind === 'subtotal';
+              const isFinal = r.kind === 'final';
+              const color = r.kind === 'gasto' ? C.ox : r.kind === 'ingreso' ? C.teal : isFinal ? C.amber : C.tealDk;
+              return (
+                <div key={i} style={{
+                  padding: '12px 0', borderBottom: `1px solid ${C.divider}`,
+                  background: isFinal ? '#FBF6E7' : 'transparent',
+                  marginLeft: isFinal ? -12 : 0, marginRight: isFinal ? -12 : 0, paddingLeft: isFinal ? 12 : 0, paddingRight: isFinal ? 12 : 0,
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+                    <span style={{
+                      fontFamily: isSub || isFinal ? SERIF : SANS,
+                      fontSize: isFinal ? 17 : isSub ? 14.5 : 13,
+                      fontWeight: isSub || isFinal ? 600 : 400,
+                      color: C.ink,
+                    }}>
+                      {r.n}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
+                      <span className="num" style={{
+                        fontSize: isFinal ? 17 : isSub ? 14.5 : 13,
+                        fontWeight: isSub || isFinal ? 600 : 400,
+                        color: r.v < 0 ? C.ox : C.ink,
+                      }}>
+                        {fmt(r.v)}
+                      </span>
+                      <span className="num" style={{ fontSize: 11, color: C.ink3, minWidth: 50, textAlign: 'right' }}>
+                        {pct(r.v / VENTAS, 1)}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ background: C.paperAlt, height: 4, borderRadius: 1, overflow: 'hidden' }}>
+                    <div style={{ width: `${w}%`, height: '100%', background: color, opacity: 0.75 }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <aside style={{ paddingTop: 50 }}>
+          <h3 className="serif" style={{ fontSize: 18, color: C.ink, fontWeight: 500, margin: '0 0 16px' }}>Márgenes</h3>
+          {[
+            { k: 'Margen bruto', v: '58,9%', desc: 'Tras costos directos de operación.' },
+            { k: 'Margen operacional', v: '35,6%', desc: 'Tras gastos de administración y ventas.' },
+            { k: 'Margen neto', v: '34,0%', desc: 'Resultado final sobre ventas.' },
+            { k: 'Tasa impuesto efectiva', v: '3,4%', desc: 'Bajo 14 D N°3, sobre base percibido−pagado.' },
+          ].map((m, i) => (
+            <div key={i} style={{
+              padding: '14px 0', borderBottom: `1px solid ${C.divider}`,
+              display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16,
+            }}>
+              <div>
+                <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.ink, fontWeight: 500 }}>{m.k}</div>
+                <div style={{ fontFamily: SANS, fontSize: 11.5, color: C.ink3, marginTop: 4, lineHeight: 1.4 }}>{m.desc}</div>
+              </div>
+              <div className="serif num" style={{ fontSize: 24, fontWeight: 500, color: C.teal }}>{m.v}</div>
+            </div>
+          ))}
+          <div style={{
+            marginTop: 22, padding: '14px 16px', background: C.paperAlt, fontFamily: SANS,
+            fontSize: 11.5, color: C.ink2, lineHeight: 1.55,
+          }}>
+            <strong>Nota:</strong> No incluye gasto por depreciación del ejercicio (no registrado en 2025 / a aclarar).
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+};
+
+// ============== RATIOS ==============
+const RatioCard = ({ name, value, tone, desc, ideal }) => (
+  <div className="card" style={{
+    background: C.paper, border: `1px solid ${C.divider}`, padding: '18px 20px', borderRadius: 3,
+    display: 'flex', flexDirection: 'column', gap: 10, minHeight: 145,
+  }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.ink, fontWeight: 500 }}>{name}</div>
+      <Badge tone={tone}>{tone === 'excelente' ? 'Excelente' : tone === 'sano' ? 'Sano' : tone === 'oportunidad' ? 'Oportunidad' : 'Atención'}</Badge>
+    </div>
+    <div className="serif num" style={{ fontSize: 32, fontWeight: 500, color: C.ink, lineHeight: 1 }}>{value}</div>
+    <div style={{ fontFamily: SANS, fontSize: 11.5, color: C.ink2, lineHeight: 1.5, flex: 1 }}>{desc}</div>
+    {ideal && (
+      <div style={{ fontFamily: MONO, fontSize: 10, color: C.ink3, paddingTop: 6, borderTop: `1px solid ${C.divider}` }}>
+        Ideal · {ideal}
+      </div>
+    )}
+  </div>
+);
+
+const RatiosView = () => {
+  const groups = [
+    {
+      g: 'Liquidez',
+      items: [
+        { name: 'Razón corriente',     value: '7,8x',          tone: 'excelente', desc: 'Cubre 7,8 veces las deudas de corto plazo.', ideal: '1,5–2,0x' },
+        { name: 'Capital de trabajo',  value: fmtM(TAC - TPC), tone: 'sano',      desc: 'Excedente operativo muy amplio.' },
+        { name: 'Disponible / Pas. circ.', value: '5,2x',      tone: 'oportunidad', desc: 'Exceso de liquidez sin rentabilizar.' },
+      ],
+    },
+    {
+      g: 'Endeudamiento',
+      items: [
+        { name: 'Pasivo / Patrimonio',         value: '9,2%',  tone: 'excelente', desc: 'Empresa muy conservadora.', ideal: '<60%' },
+        { name: 'Cobertura gastos financieros', value: '64x',  tone: 'excelente', desc: 'Holgado margen para servir deuda.', ideal: '>3x' },
+      ],
+    },
+    {
+      g: 'Rentabilidad',
+      items: [
+        { name: 'Margen bruto',         value: '58,9%', tone: 'excelente', desc: 'Alta retención tras costos directos.' },
+        { name: 'Margen operacional',   value: '35,6%', tone: 'excelente', desc: 'Eficiencia operacional sobresaliente.' },
+        { name: 'Margen neto',          value: '34,0%', tone: 'excelente', desc: 'Gana $34 de cada $100 vendidos.' },
+        { name: 'ROE (rentab. patrim.)', value: '30,5%', tone: 'excelente', desc: 'Retorno sobre patrimonio.', ideal: '>15%' },
+        { name: 'ROA (rentab. activos)', value: '28,0%', tone: 'sano',      desc: 'Retorno sobre activos.', ideal: '>10%' },
+      ],
+    },
+    {
+      g: 'Actividad',
+      items: [
+        { name: 'Días promedio de cobro', value: '68 días', tone: 'sano',     desc: 'Razonable; vigilar y provisionar incobrables.', ideal: '<60 días' },
+        { name: 'Rotación de activos',    value: '0,8x',    tone: 'atencion', desc: 'Bajo, por caja ociosa y activo fijo intensivo.' },
+      ],
+    },
+  ];
+  return (
+    <div className="fade-in" style={{ maxWidth: 1240, margin: '0 auto', padding: '36px 32px 60px' }}>
+      {groups.map((g) => (
+        <div key={g.g} style={{ marginBottom: 30 }}>
+          <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 14px' }}>{g.g}</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+            {g.items.map((r, i) => <RatioCard key={i} {...r} />)}
+          </div>
+        </div>
+      ))}
+      <div style={{
+        marginTop: 8, padding: '16px 20px', borderLeft: `3px solid ${C.amber}`, background: '#FBF6E7',
+        fontFamily: SANS, fontSize: 13, color: C.ink2, lineHeight: 1.55,
+      }}>
+        <strong style={{ color: C.ink }}>Lectura global.</strong> Solidez y rentabilidad sobresalientes;
+        las únicas dos señales son de gestión, no de riesgo — exceso de caja sin rentabilizar y baja rotación
+        de activos por activo fijo intensivo y caja ociosa. Ahí está la oportunidad de asesoría.
+      </div>
+    </div>
+  );
+};
+
+// ============== ANALISIS ==============
+const AnalisisView = () => {
+  const gastos = [
+    { name: 'Costos operación', v: 505620771 },
+    { name: 'Sueldos y leyes soc.', v: 283689190 },
+    { name: 'Honorarios y otros', v: 2055426 },
+    { name: 'Gastos generales', v: 370968 },
+    { name: 'Gastos financieros', v: 6851567 },
+  ].sort((a, b) => b.v - a.v);
+  const cajaDisp = 656708102;
+  const colchonOp = 250_000_000; // ~3 meses de gasto operativo: ilustrativo
+  const excedente = cajaDisp - colchonOp;
+  return (
+    <div className="fade-in" style={{ maxWidth: 1240, margin: '0 auto', padding: '36px 32px 60px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 36 }}>
+        <section>
+          <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 18px' }}>
+            Composición del gasto
+          </h2>
+          <div style={{ height: 280, border: `1px solid ${C.divider}`, padding: 12, background: C.paper }}>
+            <ResponsiveContainer>
+              <BarChart data={gastos} layout="vertical" margin={{ left: 60, right: 30, top: 10, bottom: 10 }}>
+                <CartesianGrid horizontal={false} stroke={C.divider} />
+                <XAxis type="number" tickFormatter={(v) => fmtM(v)} tick={{ fontFamily: MONO, fontSize: 11, fill: C.ink3 }} stroke={C.divider} />
+                <YAxis type="category" dataKey="name" tick={{ fontFamily: SANS, fontSize: 11.5, fill: C.ink }} stroke={C.divider} width={150} />
+                <Tooltip formatter={(v) => fmt(v)} cursor={{ fill: C.paperAlt }} contentStyle={{ fontFamily: SANS, fontSize: 12, border: `1px solid ${C.divider}` }} />
+                <Bar dataKey="v" fill={C.teal} radius={[0, 2, 2, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.ink3, marginTop: 12, lineHeight: 1.55, fontStyle: 'italic' }}>
+            "Costos de operación" concentra el 64% del gasto y hoy es caja negra. Abrirlo por proyecto/obra es de
+            los entregables de mayor valor.
+          </div>
+        </section>
+
+        <section>
+          <h2 className="serif" style={{ fontSize: 22, color: C.ink, fontWeight: 500, margin: '0 0 18px' }}>
+            Marco de decisión · Caja
+          </h2>
+          <div style={{ border: `1px solid ${C.divider}`, background: C.paper, padding: 22 }}>
+            <div style={{ marginBottom: 22 }}>
+              <div style={{ fontFamily: SANS, fontSize: 11, color: C.ink3, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 8 }}>
+                Disponible total
+              </div>
+              <div className="serif num" style={{ fontSize: 36, fontWeight: 500, color: C.ink, lineHeight: 1 }}>{fmt(cajaDisp)}</div>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.ink2, marginTop: 6 }}>
+                rinde solo ~$702.952 en intereses · costo de oportunidad alto
+              </div>
+            </div>
+            <div style={{ height: 28, display: 'flex', borderRadius: 2, overflow: 'hidden', marginBottom: 12, border: `1px solid ${C.divider}` }}>
+              <div style={{ width: `${(colchonOp / cajaDisp) * 100}%`, background: C.teal, color: 'white', fontFamily: SANS, fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', paddingLeft: 10 }}>
+                Colchón
+              </div>
+              <div style={{ flex: 1, background: C.amber, color: 'white', fontFamily: SANS, fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', paddingLeft: 10 }}>
+                Excedente
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div>
+                <div style={{ fontFamily: SANS, fontSize: 11, color: C.ink3, letterSpacing: '.1em', textTransform: 'uppercase' }}>Colchón operativo (≈3 meses)</div>
+                <div className="num" style={{ fontFamily: MONO, fontSize: 18, color: C.teal, fontWeight: 600 }}>{fmt(colchonOp)}</div>
+              </div>
+              <div>
+                <div style={{ fontFamily: SANS, fontSize: 11, color: C.ink3, letterSpacing: '.1em', textTransform: 'uppercase' }}>Excedente disponible</div>
+                <div className="num" style={{ fontFamily: MONO, fontSize: 18, color: C.amber, fontWeight: 600 }}>{fmt(excedente)}</div>
+              </div>
+            </div>
+            <div style={{
+              marginTop: 18, padding: '12px 14px', background: C.paperAlt,
+              fontFamily: SANS, fontSize: 12, color: C.ink2, lineHeight: 1.5,
+            }}>
+              <strong style={{ color: C.ink }}>Opciones para el excedente:</strong> inversión financiera de bajo
+              riesgo · reinversión productiva (maquinaria, nuevas obras) · distribución a socios planificada
+              tributariamente. Estimación ilustrativa; cifras finales con flujo proyectado.
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+// ============== APP ==============
+export default function Dashboard() {
+  const [view, setView] = useState('resumen');
+  return (
+    <div style={{ background: C.paper, minHeight: '100vh', color: C.ink, fontFamily: SANS }}>
+      <FontImport />
+      <Header view={view} setView={setView} />
+      {view === 'resumen'  && <ResumenView />}
+      {view === 'balance'  && <BalanceView />}
+      {view === 'results'  && <ResultsView />}
+      {view === 'ratios'   && <RatiosView />}
+      {view === 'analisis' && <AnalisisView />}
+      <footer style={{
+        borderTop: `1px solid ${C.divider}`, padding: '20px 32px',
+        maxWidth: 1240, margin: '0 auto',
+        fontFamily: SANS, fontSize: 11, color: C.ink3, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10,
+      }}>
+        <span>Diagnóstico financiero preliminar · cifras del Balance General 2025 de {D.empresa}</span>
+        <span style={{ fontFamily: MONO }}>RABANAL · 14 D N°3</span>
+      </footer>
+    </div>
+  );
+}
